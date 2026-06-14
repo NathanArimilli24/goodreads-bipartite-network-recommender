@@ -1,0 +1,11 @@
+Goodreads Bipartite Network — summary
+========================================
+Books (reviewers/book = 150):           404
+Readers (unique users):                 13783
+Edges (review interactions):            60600
+Bipartite density:                      0.000602
+Readers with 2+ books:                  6049
+
+Book projection (>= 10 shared reviewers): 403 nodes, 34841 edges
+Projection-based communities:           3 (sizes [196, 170, 37])
+Bipartite-direct co-clusters (K=3):      Barber Q_B = 0.2396, ARI vs projection = 0.398

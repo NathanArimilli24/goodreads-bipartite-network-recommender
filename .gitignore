@@ -1,0 +1,23 @@
+# Claude Code local settings — never commit
+.claude/
+
+# Local-only portfolio copy
+website/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Scraper artifacts (persistent login + resume files)
+gr_user_data/
+edges_v3.csv
+books_v3.csv

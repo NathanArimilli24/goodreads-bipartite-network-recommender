@@ -1,0 +1,102 @@
+# Goodreads Bipartite Network: Recommendation and Community Detection
+
+A two-mode (bipartite) network of **404 books** and **13,783 Goodreads reviewers** connected by **60,600 review interactions**, used to build recommender systems and detect reading communities. Built for a Social Media / Network Analytics course (M.S. Business Analytics).
+
+The whole pipeline lives in one reproducible notebook: [code/goodreads_bipartite_networks.ipynb](code/goodreads_bipartite_networks.ipynb).
+
+---
+
+## Problem
+
+Goodreads connects readers to books through reviews. That structure is naturally **bipartite**: edges only ever run between a reader and a book, never reader-to-reader or book-to-book. The goal is to treat reading behavior as a network and answer three questions:
+
+- **(B)** What does the reader-book network look like, and how do you visualize something this sparse?
+- **(C)** Can you recommend books two ways, working on the bipartite graph directly versus on a one-mode projection, and is the bipartite view actually better?
+- **(D)** Do readers organize into communities ("taste profiles"), and how would a platform use them to personalize?
+
+## Data
+
+Scraped from public Goodreads shelves (`fiction`, `romance`, `young-adult`) with [code/goodreads_scraper.py](code/goodreads_scraper.py), which uses Playwright to walk each book's reviews and collect reviewer IDs. The published file [data/edges_v2.csv](data/edges_v2.csv) is one edge per row:
+
+| column | meaning |
+|---|---|
+| `book_id` | Goodreads book ID |
+| `book_title` | book title |
+| `user_id` | numeric Goodreads reviewer ID |
+
+**404 books × 150 reviewers each = 60,600 edges, 13,783 unique reviewers.** The data contains only public numeric IDs and titles (no names, emails, or other PII), so it is safe to publish.
+
+## Approach
+
+| Task | What we did |
+|---|---|
+| **B. Network + viz** | Built the bipartite graph in `networkx`; visualized with edge-sampled spring, Kamada-Kawai, node-sampled, and two-layer bipartite layouts (sampling keeps the sparse graph readable). |
+| **C. Recommenders** | **Bipartite recommender:** find a reader's nearest "reading twins" by Jaccard similarity on their book sets, then recommend their books weighted by similarity. **Unipartite recommender:** project to a book-book graph (edge weight = shared reviewers) and recommend neighbors of the reader's books, with weights normalized by `log(reviewers)` to damp popularity bias. |
+| **D. Community detection** | Greedy modularity on the book-book projection. |
+| **D. Bonus** | Community detection **directly on the bipartite graph** (which `networkx` can't do natively) via our own implementation of Dhillon spectral co-clustering, scored with Barber's bipartite modularity. |
+
+## Results
+
+**The network.** 404 books, 13,783 readers, 60,600 edges, density ≈ 0.0006. Every book has exactly 150 reviewers by design; reader degree is heavily skewed (median 1, mean 4.4, max 404), so 6,049 readers reviewed two or more books and carry the cross-book signal.
+
+**Recommenders (C).** Across 500 readers with 5+ books, the bipartite and unipartite recommenders produced **completely different top-5 lists for 46.6%** of them. The bipartite recommender surfaced **400 unique titles** that the unipartite one never did (versus 204 the other way), because it routes through individual readers and can cross genre lines, whereas the projection stays inside the same co-readership cluster.
+
+**Community detection (D).** The pruned projection (edges with ≥10 shared reviewers: 403 books, 34,841 edges) splits into **3 communities**:
+
+| Community | Size | Character |
+|---|---|---|
+| 0 | 196 books | Classic / literary fiction (*Jane Eyre*, *The Great Gatsby*, *Fahrenheit 451*) |
+| 1 | 170 books | Contemporary / popular fiction (*The Martian*, *All the Light We Cannot See*, *Harry Potter*) |
+| 2 | 37 books | Thrillers, horror, page-turners (*The Shining*, *11/22/63*, Dan Brown) |
+
+**Bonus, bipartite-direct (D).** Spectral co-clustering on the books-by-readers matrix produced **3 co-clusters of books *and* readers together** (Barber modularity **Q_B = 0.24** at K=3, **0.27** at K=4). It moderately agrees with the projection (adjusted Rand index ≈ 0.40) and additionally isolates a tight **fantasy / series-continuation** cohort (later *Lord of the Rings*, *Narnia*, and *A Song of Ice and Fire* volumes, *Divergent*) that the projection scatters, while also segmenting the readers, which the projection cannot.
+
+![Bipartite co-clusters in the spectral embedding](output/fig6_bipartite_coclusters.png)
+
+## Repository structure
+
+```
+.
+├── code/
+│   ├── goodreads_bipartite_networks.ipynb   # full analysis (Tasks B, C, D + bonus)
+│   └── goodreads_scraper.py                 # Playwright scraper used for Task A
+├── data/
+│   └── edges_v2.csv                         # the scraped reader-book edges (404 books)
+├── output/                                  # figures + community tables generated by the notebook
+│   ├── fig1..fig6 *.png
+│   ├── book_communities_projection.csv
+│   ├── book_communities_bipartite_direct.csv
+│   └── network_summary.txt
+├── report/
+│   └── Assignment 2 SMA S2026.docx          # the original assignment prompt
+├── README.md
+├── requirements.txt
+└── .gitignore
+```
+
+## Reproduce
+
+```bash
+pip install -r requirements.txt
+
+# run the whole notebook top to bottom (writes figures + tables into output/)
+jupyter nbconvert --to notebook --execute --inplace code/goodreads_bipartite_networks.ipynb
+
+# or open it interactively
+jupyter notebook code/goodreads_bipartite_networks.ipynb
+```
+
+Runs in well under a minute. All random steps are seeded (`random.seed(42)`, `KMeans(random_state=42)`, fixed layout seeds, a fixed `svds` start vector), so the numbers above reproduce exactly.
+
+Re-scraping the data is **not** part of this run: `goodreads_scraper.py` needs Playwright, a logged-in browser session, and manual CAPTCHA solving against the live site, so the published `data/edges_v2.csv` is the input.
+
+## Honest caveats
+
+- **Sampling, not a census.** Books come from three overlapping shelves and exactly 150 reviewers each, so degree distributions and community sizes reflect that sampling design, not Goodreads as a whole.
+- **Communities are broad taste profiles, not clean genres.** Reviewer overlap groups books by *who reads them together*; a few series straddle boundaries, and the labels above are interpretive.
+- **Recommenders are evaluated by behavior, not accuracy.** We compare what the two systems surface (overlap, diversity) rather than against held-out ratings; the dataset has no ground-truth "would the reader like this."
+- **The spectral co-clustering needs multi-book readers.** Single-book readers connect no two books and, left in, collapse the result to one cluster, so the bonus method is run on the 6,049 multi-book readers (explained in the notebook).
+
+## Team
+
+Julian Lu, Andrew White, Nathan Arimilli, Archie Korale Arachichige Don, Sebastian Martinez, Joshua Ringler.

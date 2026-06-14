@@ -1,0 +1,13 @@
+# Analysis notebook (code/goodreads_bipartite_networks.ipynb)
+pandas>=2.0
+numpy>=1.24
+networkx>=3.0
+scipy>=1.10
+scikit-learn>=1.2
+matplotlib>=3.7
+jupyter
+
+# Data collection only (code/goodreads_scraper.py) — install separately if you
+# want to re-scrape Goodreads. Requires a browser download after install:
+#   pip install playwright && playwright install chromium
+# playwright>=1.40
